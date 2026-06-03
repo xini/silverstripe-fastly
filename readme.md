@@ -9,10 +9,8 @@ Adds [Fastly CDN](https://www.fastly.com/) integration to a Silverstripe Site.
 
 ## Requirements
 
-* Silverstripe CMS 5.x
+* Silverstripe CMS 6
 * Guzzle 7
-
-Note: this version is compatible with Silverstripe 5. For Silverstripe 4, please see the [2 release line](https://github.com/xini/silverstripe-fastly/tree/2).
 
 ## Installation
 

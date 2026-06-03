@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Innoweb\Fastly\Extensions;
 
 use Innoweb\Fastly\Fastly;
@@ -8,9 +10,9 @@ use SilverStripe\Core\Extension;
 
 class FileExtension extends Extension
 {
-    public function onAfterWrite()
+    public function onAfterWrite(): void
     {
-        if (is_a($this->getOwner(), Image::class)) {
+        if ($this->getOwner() instanceof Image) {
             Fastly::flushImage($this->getOwner()->ID);
         } else {
             Fastly::flushFile($this->getOwner()->ID);

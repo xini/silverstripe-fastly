@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Innoweb\Fastly\Extensions;
 
 use Innoweb\Fastly\Fastly;
@@ -8,37 +10,33 @@ use SilverStripe\Core\Extension;
 
 class SiteTreeExtension extends Extension
 {
-    public function onAfterPublish(&$original)
+    public function onAfterPublish($original): void
     {
         $strategy = Fastly::SITETREE_STRATEGY_SINGLE;
-        if (
-            !$original
-            || $this->getOwner()->URLSegment != $original->URLSegment // the slug has been altered
-            || $this->getOwner()->MenuTitle != $original->MenuTitle // the navigation label has been altered
-            || $this->getOwner()->Title != $original->Title // the title has been altered
-        ) {
+        if (!$original
+        || $this->getOwner()->URLSegment != $original->URLSegment // the slug has been altered
+        || $this->getOwner()->MenuTitle != $original->MenuTitle // the navigation label has been altered
+        || $this->getOwner()->Title != $original->Title) {
             $strategy = Fastly::SITETREE_STRATEGY_ALL;
-        } else if (
-            ($parent = $this->getOwner()->getParent())
-            && is_a($parent, SiteTree::class)
-        ) {
+        } elseif (($parent = $this->getOwner()->getParent())
+        && is_a($parent, SiteTree::class)) {
             $strategy = Fastly::SITETREE_STRATEGY_PARENTS;
         }
 
         Fastly::flushSiteTree($this->getOwner()->ID, $strategy);
     }
 
-    public function onAfterPublishRecursive(&$original)
+    public function onAfterPublishRecursive(&$original): void
     {
         $this->getOwner()->onAfterPublish($original);
     }
 
-    public function onAfterUnpublish()
+    public function onAfterUnpublish(): void
     {
         Fastly::flushAll();
     }
 
-    public function getPageSurrogateKeys()
+    public function getPageSurrogateKeys(): string
     {
         $keys = [$this->getOwner()->getPageSurrogateKey()];
         $parent = $this->getOwner()->getParent();
@@ -46,13 +44,15 @@ class SiteTreeExtension extends Extension
             $keys[] = $parent->getPageSurrogateKey();
             $parent = $parent->getParent();
         }
+
         if (Fastly::config()->soft_purge) {
             $keys[] = 'page-all';
         }
+
         return implode(' ', $keys);
     }
 
-    public function getPageSurrogateKey()
+    public function getPageSurrogateKey(): string
     {
         return 'page-' . $this->getOwner()->ID;
     }

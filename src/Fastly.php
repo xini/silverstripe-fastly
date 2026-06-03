@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Innoweb\Fastly;
 
 use GuzzleHttp\Client as GuzzleClient;
@@ -9,9 +11,9 @@ use SilverStripe\Assets\Image;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\Director;
-use SilverStripe\Core\Flushable;
 use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Flushable;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
 
@@ -21,24 +23,35 @@ class Fastly implements Flushable
     use Injectable;
 
     const SITETREE_STRATEGY_SINGLE = 'single';
+
     const SITETREE_STRATEGY_PARENTS = 'parents';
+
     const SITETREE_STRATEGY_ALL = 'all';
+
     const SITETREE_STRATEGY_SMART = 'smart';
+
     const SITETREE_STRATEGY_EVERYTING = 'everything';
 
-    private static $flush_on_dev_build = true;
-    private static $sitetree_flush_strategy = self::SITETREE_STRATEGY_SMART;
+    private static bool $flush_on_dev_build = true;
+
+    private static string $sitetree_flush_strategy = self::SITETREE_STRATEGY_SMART;
 
     // classes to always flush, e.g. sitemap
-    private static $always_include_in_sitetree_flush = [];
+    private static array $always_include_in_sitetree_flush = [];
 
-    private static $api_url = 'https://api.fastly.com';
-    private static $service_id = '';
-    private static $api_token = '';
-    private static $soft_purge = true;
-    private static $verify_ssl = true;
-    private static $debug_log = '';
-    private static $ignore_log = false;
+    private static string $api_url = 'https://api.fastly.com';
+
+    private static string $service_id = '';
+
+    private static string $api_token = '';
+
+    private static bool $soft_purge = true;
+
+    private static bool $verify_ssl = true;
+
+    private static string $debug_log = '';
+
+    private static bool $ignore_log = false;
 
     /**
      * Implementation of Flushable::flush()
@@ -49,10 +62,9 @@ class Fastly implements Flushable
         if (Config::inst()->get(self::class, 'flush_on_dev_build')) {
             return static::flushAll();
         }
-        return;
     }
 
-    public static function flushAll()
+    public static function flushAll(): bool
     {
         return static::performFlush();
     }
@@ -68,6 +80,7 @@ class Fastly implements Flushable
             $success = $success &&  static::performFlush(null, [$image->Name]);
             return $success;
         }
+
         return false;
     }
 
@@ -77,6 +90,7 @@ class Fastly implements Flushable
         if ($file && $file->exists()) {
             return static::performFlush($file->getURL());
         }
+
         return false;
     }
 
@@ -94,8 +108,8 @@ class Fastly implements Flushable
             if ($strategy == Fastly::SITETREE_STRATEGY_SMART && $smartStrategy) {
                 $strategy = $smartStrategy;
             }
-            switch ($strategy) {
 
+            switch ($strategy) {
                 case Fastly::SITETREE_STRATEGY_SINGLE:
                     $urls[] = $sitetree->Link();
                     break;
@@ -112,7 +126,6 @@ class Fastly implements Flushable
                 default:
                     // leave empty to flush everything
                     break;
-
             }
         }
 
@@ -132,16 +145,16 @@ class Fastly implements Flushable
         }
 
         $success = true;
-        if (count($surrogateKeys) > 0) {
+        if ($surrogateKeys !== []) {
             $success = $success && static::performFlush(null, $surrogateKeys);
         }
-        if (count($urls) > 0) {
-            foreach ($urls as $url) {
-                $success = $success && static::performFlush($url);
-            }
+
+        foreach ($urls as $url) {
+            $success = $success && static::performFlush($url);
         }
-        if (count($urls) == 0 && count($surrogateKeys) == 0) {
-            $success = $success && static::performFlush();
+
+        if ($urls === [] && $surrogateKeys === []) {
+            return $success && static::performFlush();
         }
 
         return $success;
@@ -152,10 +165,11 @@ class Fastly implements Flushable
         if ($url) {
             return static::performFlush($url);
         }
+
         return false;
     }
 
-    protected static function performFlush($url = null, $surrogateKeys = [])
+    protected static function performFlush($url = null, $surrogateKeys = []): bool
     {
         if (!static::checkConfig()) {
             return false;
@@ -194,18 +208,16 @@ class Fastly implements Flushable
             $requestURL = Controller::join_links(
                 Director::absoluteURL($url)
             );
-
             // set to soft purge if configured
             $soft_purge = Config::inst()->get(self::class, 'soft_purge');
             if ($soft_purge) {
                 $options['headers']['Fastly-Soft-Purge'] = 1;
             }
-        } else if (count($surrogateKeys) > 0) {
+        } elseif (count($surrogateKeys) > 0) {
             // if surrogate keys are given, use POST method
             $fastlyMethod = 'purge';
             $httpMethod = 'POST';
-
-            if (count($surrogateKeys) == 1) {
+            if (count($surrogateKeys) === 1) {
                 $requestURL = Controller::join_links(
                     Config::inst()->get(self::class, 'api_url'),
                     'service',
@@ -232,7 +244,7 @@ class Fastly implements Flushable
 
         // enable debug log
         $debug_log = Config::inst()->get(self::class, 'debug_log');
-        if ($debug_log && strlen($debug_log) > 0) {
+        if ($debug_log && (string) $debug_log !== '') {
             $options['debug'] = fopen($debug_log, "w+");
         }
 
@@ -241,13 +253,14 @@ class Fastly implements Flushable
         $response = $client->request($httpMethod, $requestURL, $options);
         if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
             return true;
-        } else {
-            Injector::inst()->get(LoggerInterface::class)->error('Fastly::performFlush :: '.$response->getStatusCode().': '.$response->getBody());
         }
+
+        Injector::inst()->get(LoggerInterface::class)->error('Fastly::performFlush :: ' . $response->getStatusCode() . ': ' . $response->getBody());
+
         return false;
     }
 
-    protected static function checkConfig()
+    protected static function checkConfig(): bool
     {
         $missing = [];
         // check config
@@ -255,20 +268,25 @@ class Fastly implements Flushable
         if (!isset($api_url) || strlen($api_url) < 1) {
             $missing[] = 'Fastly.api_url';
         }
+
         $service_id = Config::inst()->get(self::class, 'service_id');
         if (!isset($service_id) || strlen($service_id) < 1) {
             $missing[] = 'Fastly.service_id';
         }
+
         $api_token = Config::inst()->get(self::class, 'api_token');
         if (!isset($api_token) || (!is_array($api_token) && strlen((string) $api_token) < 1)) {
             $missing[] = 'Fastly.api_token';
         }
-        if (count($missing) > 0) {
-			if (!Director::isDev() && Config::inst()->get(self::class, 'ignore_log') === false) {
+
+        if ($missing !== []) {
+            if (!Director::isDev() && Config::inst()->get(self::class, 'ignore_log') === false) {
                 Injector::inst()->get(LoggerInterface::class)->error('Fastly:: config parameters missing: ' . implode(', ', $missing));
-			}
+            }
+
             return false;
         }
+
         return true;
     }
 }

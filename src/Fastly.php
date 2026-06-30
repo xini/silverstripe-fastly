@@ -16,6 +16,7 @@ use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Flushable;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
+use SilverStripe\Versioned\Versioned;
 
 class Fastly implements Flushable
 {
@@ -73,12 +74,19 @@ class Fastly implements Flushable
     {
         $image = Image::get()->byID($imageID);
         if ($image && $image->exists()) {
-            $success = true;
             // flush the file path
-            $success = $success &&  static::performFlush($image->getURL());
+            $url = $image->getURL();
+            $result = static::performFlush($url);
+            // flush published version
+            if ($image->isPublished()) {
+                $liveRecord = Versioned::get_by_stage(Image::class, Versioned::LIVE)->byID($image->ID);
+                if ($liveRecord && $liveRecord->exists() && ($liveURL = $liveRecord->getURL()) && $liveURL !== $url) {
+                    $result = static::performFlush($liveURL) && $result;
+                }
+            }
             // flush the file name as surrogate key, see readme
-            $success = $success &&  static::performFlush(null, [$image->Name]);
-            return $success;
+            $result = static::performFlush(null, [$image->Name]) && $result;
+            return $result;
         }
 
         return false;
@@ -87,10 +95,16 @@ class Fastly implements Flushable
     public static function flushFile($fileID)
     {
         $file = File::get()->byID($fileID);
-        if ($file && $file->exists()) {
-            return static::performFlush($file->getURL());
+        if ($file && $file->exists() && ($url = $file->getURL())) {
+            $result = static::performFlush($url);
+            if ($file->isPublished()) {
+                $liveRecord = Versioned::get_by_stage(File::class, Versioned::LIVE)->byID($file->ID);
+                if ($liveRecord && $liveRecord->exists() && ($liveURL = $liveRecord->getURL()) && $liveURL !== $url) {
+                    $result = static::performFlush($liveURL) && $result;
+                }
+            }
+            return $result;
         }
-
         return false;
     }
 
@@ -180,6 +194,8 @@ class Fastly implements Flushable
             Injector::inst()->get(LoggerInterface::class)->error('Fastly::performFlush :: only one of the parameters url OR surrogateKeys is allowed');
         }
 
+        $ignore404 = false;
+
         // get request headers and options
         $options = [
             'verify' => Config::inst()->get(self::class, 'verify_ssl'),
@@ -204,10 +220,17 @@ class Fastly implements Flushable
         // determinte flush methods
         if ($url) {
             // if a single url is given, use the PURGE method
-            $httpMethod = 'PURGE';
+            $fastlyMethod = 'purge';
             $requestURL = Controller::join_links(
-                Director::absoluteURL($url)
+                Config::inst()->get(self::class, 'api_url'),
+                $fastlyMethod,
+                str_replace(["http://", "https://", "/"], "", Director::absoluteBaseURL()),
+                $url
             );
+
+            // ignore 404 error (url not Fastly in cache)
+            $ignore404 = true;
+
             // set to soft purge if configured
             $soft_purge = Config::inst()->get(self::class, 'soft_purge');
             if ($soft_purge) {
@@ -216,7 +239,6 @@ class Fastly implements Flushable
         } elseif (count($surrogateKeys) > 0) {
             // if surrogate keys are given, use POST method
             $fastlyMethod = 'purge';
-            $httpMethod = 'POST';
             if (count($surrogateKeys) === 1) {
                 $requestURL = Controller::join_links(
                     Config::inst()->get(self::class, 'api_url'),
@@ -245,7 +267,7 @@ class Fastly implements Flushable
         // enable debug log
         $debug_log = Config::inst()->get(self::class, 'debug_log');
         if ($debug_log && (string) $debug_log !== '') {
-            $options['debug'] = fopen($debug_log, "w+");
+            $options['debug'] = fopen($debug_log, "a+");
         }
 
         // create client and make request
@@ -253,9 +275,19 @@ class Fastly implements Flushable
         $response = $client->request($httpMethod, $requestURL, $options);
         if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
             return true;
+        } elseif ($ignore404 && $response->getStatusCode() == 404) {
+            return true;
         }
 
-        Injector::inst()->get(LoggerInterface::class)->error('Fastly::performFlush :: ' . $response->getStatusCode() . ': ' . $response->getBody());
+        // scramble fastly key in logs
+        if (isset($options['headers']['Fastly-Key'])) {
+            $options['headers']['Fastly-Key'] = '***';
+        }
+        Injector::inst()->get(LoggerInterface::class)->error(
+            'Fastly::performFlush :: '.$response->getStatusCode().': '.$response->getReasonPhrase() . '.'
+            . ' url: ' . $requestURL
+            . ' options: ' . print_r($options, true)
+        );
 
         return false;
     }

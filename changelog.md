@@ -7,6 +7,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ## [3.3.2]
 
 * fix purging of files/images
+* improve error logging
 
 ## [3.3.1]
 

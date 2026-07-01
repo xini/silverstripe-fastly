@@ -67,6 +67,38 @@ For Apache, add the following snippet to your `.htaccess` file to add the surrog
 ### FASTLY END ###
 ```
 
+For nginx, this would look something like this:
+
+```
+http {
+    # extract base file name to use it as a Fastly surrogate key
+    map $uri $fastly_file_name {
+        default "";
+
+        # Matches files with a "__..." variant suffix before the extension
+        # Example: /assets/image__FitWzEyMDBd.jpg -> image.jpg
+        ~*([^/]*?)__[^.]*((\.[A-Za-z]+))$  $1$2;
+
+        # Matches normal files
+        # Example: /assets/image.jpg -> image.jpg
+        ~*([^/]*)(\.[A-Za-z]+)$            $1$2;
+    }
+
+    server {
+        # ...
+
+        location ~* \.(html|htm|xhtml|js|css|avif|bmp|png|gif|jpg|jpeg|ico|pcx|tif|tiff|svg|webp|au|mid|midi|mpa|mp3|ogg|m4a|ra|wma|wav|cda|avi|mpg|mpeg|asf|wmv|m4v|mov|mkv|mp4|ogv|webm|swf|flv|ram|rm|doc|docx|txt|rtf|xls|xlsx|pages|ppt|pptx|pps|csv|cab|arj|tar|zip|zipx|sit|sitx|gz|tgz|bz2|ace|arc|pkg|dmg|hqx|jar|xml|pdf|gpx|kml)$ {
+            add_header Surrogate-Key $fastly_file_name always;
+			
+			# Your existing static file handling, for example:
+            try_files $uri /index.php?$query_string;
+        }
+
+        # ...
+    }
+}
+```
+
 ### Fastly
 
 #### Conditions

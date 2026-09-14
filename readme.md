@@ -240,6 +240,9 @@ if (req.http.Cookie) {
 	
 	# Remove Kickfire cookie 
 	set req.http.Cookie = regsuball(req.http.Cookie, "(^|;\s*)(kickfire_api_session_cookie)=[^;]*", "");
+	
+	# Remove deleted session cookie
+	set req.http.Cookie = regsuball(req.http.Cookie, "(^|;\s*)PHPSESSID=deleted(;|$)", "");
 
 	# Remove a ";" prefix, if present.
 	set req.http.Cookie = regsub(req.http.Cookie, "^;\s*", "");
